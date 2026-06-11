@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BLUNT - Ultimate Board Edition</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --bg-color: #1a1512; 
+            --accent: #ff2a5f;
+            --accent-blue: #00ccff;
+            --text-light: #ffffff;
+            --wood-light: #844c2a; 
+            --wood-dark: #4e2912;
+            --gold: #ffd700;
+            --neon-confirm: #ff9900;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; user-select: none; }
+        body { background: radial-gradient(circle, #291f1a 0%, #120e0c 100%); color: var(--text-light); min-height: 100vh; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; padding: 10px; }
+        
+        .screen { display: none; width: 100%; max-width: 450px; }
+        .screen.active { display: flex; flex-direction: column; gap: 15px; }
+
+        .auth-box { background: rgba(38, 30, 26, 0.9); padding: 25px; border-radius: 24px; border: 2px solid #5c3e2f; text-align: center; width: 100%; box-shadow: 0 15px 30px rgba(0,0,0,0.6); }
+        .input-group { display: flex; flex-direction: column; gap: 6px; text-align: left; margin-bottom: 15px; }
+        label { font-size: 0.85rem; color: #dfb299; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+        input { background: rgba(0, 0, 0, 0.4); border: 2px solid #5c3e2f; padding: 14px; border-radius: 14px; color: white; font-size: 1.1rem; width: 100%; font-weight: 600; }
+        input:focus { border-color: var(--gold); outline: none; }
+        
+        button { cursor: pointer; border: none; padding: 16px; border-radius: 14px; font-size: 1.1rem; font-weight: 800; text-transform: uppercase; width: 100%; transition: transform 0.1s; }
+        button:active { transform: scale(0.98); }
+        .btn-main { background: linear-gradient(135deg, var(--accent) 0%, #ff5e62 100%); color: white; box-shadow: 0 6px 20px rgba(255, 42, 95, 0.4); }
+        .btn-secondary { background: transparent; color: #ffd700; border: 2px solid #ffd700; box-shadow: 0 4px 15px rgba(255, 215, 0, 0.1); }
+
+        #screen-game { max-width: 100vw; width: 100%; display: none; flex-direction: column; gap: 10px; align-items: center; }
+        #screen-game.active { display: flex; }
+
+        .tavolo-container {
+            position: relative;
+            width: 96vw;
+            height: 96vw;
+            max-width: 440px;
+            max-height: 440px;
+            margin: 10px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tavolo-wood-bg {
+            position: absolute;
+            width: 82%;
+            height: 82%;
+            border-radius: 50%;
+            background: radial-gradient(circle, var(--wood-light) 0%, var(--wood-dark) 75%, #2b1407 100%);
+            border: 10px solid #6e3b1c;
+            box-shadow: inset 0 0 35px rgba(0,0,0,0.9), 0 0 0 2px var(--gold), 0 12px 30px rgba(0,0,0,0.7);
+            z-index: 2;
+        }
+
+        .area-mazzi {
+            position: absolute;
+            left: 12%;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            z-index: 4;
+        }
+
+        .slot-mazzo {
+            width: 52px;
+            height: 72px;
+            border-radius: 6px;
+            border: 2px dashed rgba(255,255,255,0.15);
+            background: rgba(0,0,0,0.4);
+            position: relative;
+        }
+
+        .mazzo-fisico {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.5rem;
+            text-transform: uppercase;
+            text-align: center;
+            font-weight: 900;
+            padding: 4px;
+            letter-spacing: 0.5px;
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+        }
+        .mazzo-domande { background: linear-gradient(135deg, #111 0%, #222 100%); color: #fff; }
+        .mazzo-risposte { background: linear-gradient(135deg, #fff 0%, #eee 100%); color: #111; border-color: #fff; }
+
+        .carta-in-pesca-animata {
+            position: fixed;
+            width: 52px;
+            height: 72px;
+            background: white;
+            border-radius: 6px;
+            z-index: 99999;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            pointer-events: none;
+            animation: volaInMano 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+
+        @keyframes volaInMano {
+            0% { transform: translate(var(--startX), var(--startY)) scale(1); opacity: 1; }
+            100% { transform: translate(var(--endX), var(--endY)) scale(0.4); opacity: 0; }
+        }
+
+        .centro-contenuti {
+            position: absolute;
+            right: 12%;
+            width: 54%;
+            height: 78%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 3;
+            padding: 5px 0;
+        }
+
+        .visualizzatore-domanda {
+            background: rgba(0, 0, 0, 0.9);
+            padding: 8px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            line-height: 1.3;
+            border: 2px solid #5c3e2f;
+            text-align: center;
+            min-height: 52px;
+            max-height: 65px;
+            overflow-y: auto;
+        }
+
+        .banco-risposte-tavolo {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            justify-content: center;
+            background: rgba(0,0,0,0.5);
+            padding: 8px;
+            border-radius: 12px;
+            height: 140px;
+            border: 2px dashed #4e2912;
+            align-content: center;
+            overflow-y: auto;
+        }
+
+        .mini-carta-banco {
+            width: 38px;
+            height: 54px;
+            background: linear-gradient(135deg, #a02040 0%, #601025 100%);
+            border-radius: 5px;
+            border: 1px solid var(--accent);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+            position: relative;
+            flex-shrink: 0;
+        }
+        .mini-carta-banco.scoperta {
+            background: #ffffff;
+            border: 1px solid #ddd;
+            color: #000;
+            font-size: 0.4rem;
+            font-weight: 800;
+            padding: 3px;
+            overflow: hidden;
+            text-align: left;
+        }
+        .nome-proprietario-tag {
+            position: absolute;
+            bottom: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #00ccff;
+            color: #000;
+            font-size: 0.45rem;
+            font-weight: 900;
+            padding: 1px 3px;
+            border-radius: 3px;
+            white-space: nowrap;
+            z-index: 10;
+        }
+
+        .posto-giocatore {
+            position: absolute;
+            width: 70px;
+            height: 75px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            z-index: 5;
+        }
+
+        .player-name-tag {
+            font-size: 0.65rem;
+            font-weight: 800;
+            background: #2b1a11;
+            color: #ffd700;
+            width: 68px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+            border: 1px solid #6e442c;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-transform: uppercase;
+            margin-bottom: 3px;
+        }
+
+        .player-disegno {
+            width: 34px;
+            height: 34px;
+            background: radial-gradient(circle, #3a2214 0%, #1f1109 100%);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            border: 2px solid #7c4c32;
+        }
+        
+        .posto-giocatore.is-zar .player-disegno { border-color: var(--accent); box-shadow: 0 0 10px var(--accent); }
+        .posto-giocatore.is-me .player-disegno { border-color: var(--accent-blue); box-shadow: 0 0 10px var(--accent-blue); }
+
+        .slot-punti-giocatore {
+            margin-top: 2px;
+            width: 18px;
+            height: 20px;
+            background: rgba(0,0,0,0.6);
+            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.6rem;
+            font-weight: 900;
+            color: var(--gold);
+        }
+
+        .area-mano-privata {
+            width: 100%;
+            max-width: 450px;
+            background: linear-gradient(to top, #161210 0%, #261e1a 100%);
+            border-radius: 20px 20px 0 0;
+            padding: 12px;
+            border-top: 3px solid #5c3e2f;
+        }
+
+        .scroll-mano {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding-bottom: 8px;
+            align-items: flex-end;
+            height: 165px;
+        }
+
+        .carta-mano-reale {
+            flex: 0 0 96px;
+            height: 130px;
+            background: linear-gradient(135deg, #ffffff 0%, #f1f1f1 100%);
+            color: #111;
+            border-radius: 10px;
+            padding: 8px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-align: left;
+            border: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+            transition: transform 0.2s, border-color 0.2s;
+            position: relative;
+        }
+        .carta-mano-reale.selezionata {
+            transform: translateY(-18px) scale(1.05);
+            border: 3px solid var(--neon-confirm);
+            box-shadow: 0 10px 20px rgba(255, 153, 0, 0.4);
+        }
+        
+        .badge-conferma {
+            position: absolute;
+            top: -26px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, #ff9900 0%, #ff5500 100%);
+            color: white;
+            font-size: 0.6rem;
+            font-weight: 900;
+            padding: 5px 9px;
+            border-radius: 6px;
+            white-space: nowrap;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+            border: 1px solid #fff;
+            display: none;
+            text-transform: uppercase;
+            animation: pulsanteConfirm 0.6s infinite alternate;
+        }
+        @keyframes pulsanteConfirm {
+            from { transform: translateX(-50%) scale(0.95); }
+            to { transform: translateX(-50%) scale(1.05); }
+        }
+        .carta-mano-reale.selezionata .badge-conferma { display: block; }
+        .carta-mano-reale:disabled { background: #d8d8d8; color: #999; opacity: 0.6; }
+
+        #showroom-layer {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle, #2c1a12 0%, #0d0a08 100%);
+            z-index: 9999;
+            display: none;
+            flex-direction: column;
+            padding: 16px;
+            align-items: center;
+            justify-content: space-between;
+        }
+        #showroom-layer.active { display: flex; }
+
+        .showroom-domanda {
+            background: #000; width: 100%; max-width: 400px; padding: 15px; border-radius: 16px; border: 2px solid #5c3e2f; font-size: 1.05rem; font-weight: 800; color: #fff; text-align: center;
+        }
+
+        .showroom-area-centrale {
+            position: relative; width: 100%; max-width: 400px; height: 52vh; display: flex; align-items: center; justify-content: center;
+        }
+
+        .showroom-mazzo-coperto {
+            width: 150px; height: 210px; background: linear-gradient(135deg, #a02040 0%, #500c1c 100%); border: 4px solid var(--accent); border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 900; box-shadow: 0 12px 24px rgba(0,0,0,0.6); cursor: pointer;
+        }
+
+        .showroom-carta-corrente-focus {
+            width: 220px; height: 300px; background: white; color: black; border-radius: 18px; padding: 20px; font-size: 1.3rem; font-weight: 800; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 15px 35px rgba(0,0,0,0.7); border: 4px solid #fff; animation: appariCarta 0.3s ease-out;
+        }
+
+        @keyframes appariCarta {
+            from { transform: scale(0.7); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .showroom-timeline-miniature {
+            width: 100%; max-width: 400px; display: flex; gap: 8px; overflow-x: auto; padding: 6px; background: rgba(0,0,0,0.4); border-radius: 12px; min-height: 75px;
+        }
+
+        .mini-scheda-letta {
+            flex: 0 0 46px; height: 62px; background: #eee; color: #222; border-radius: 6px; font-size: 0.45rem; font-weight: 800; padding: 4px; overflow: hidden; border: 2px solid transparent;
+        }
+        .mini-scheda-letta.attiva { border-color: var(--accent-blue); transform: scale(1.05); }
+
+        #victory-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0,0,0,0.95);
+            z-index: 100000;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            text-align: center;
+        }
+        #victory-screen.active { display: flex; }
+    </style>
+</head>
+<body>
+
+    <div id="screen-auth" class="auth-box screen active">
+        <h1 style="font-size: 3rem; text-transform:uppercase; margin-bottom:15px; font-weight:900; background: linear-gradient(45deg, #ffd700, #ff5e62); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Blunt</h1>
+        <div class="input-group">
+            <label>Nickname (Max 8 caratteri)</label>
+            <input type="text" id="username" maxlength="8" placeholder="Nome...">
+        </div>
+        <button class="btn-main" onclick="creaStanza()">Crea Tavolo</button>
+        <div style="margin: 12px 0; color:#8a6d5c; font-weight:700;">OPPURE</div>
+        <div class="input-group">
+            <label>Codice Tavolo</label>
+            <input type="text" id="room-code" placeholder="Codice...">
+        </div>
+        <button class="btn-secondary" onclick="entraInStanza()">Siediti al Tavolo</button>
+    </div>
+
+    <div id="screen-lobby" class="auth-box screen">
+        <h2 id="lobby-title" style="color:var(--gold);">Tavolo d'Attesa</h2>
+        <div id="players-list-lobby" style="margin: 15px 0; text-align:left; font-size:1rem; background:rgba(0,0,0,0.3); padding:12px; border-radius:12px; border: 1px solid #5c3e2f;"></div>
+        <button id="start-game-btn" class="btn-main" onclick="avviaPartita()" style="display:none;">Apri il Tavolo 🪓</button>
+    </div>
+
+    <div id="screen-game">
+        <div class="tavolo-container">
+            <div class="tavolo-wood-bg"></div>
+            
+            <div class="area-mazzi">
+                <div class="slot-mazzo" id="slot-domande-target">
+                    <div class="mazzo-fisico mazzo-domande" onclick="azioneMazzoNero()">Mazzo Domande</div>
+                </div>
+                <div class="slot-mazzo" id="slot-risposte-target">
+                    <div class="mazzo-fisico mazzo-risposte">Mazzo Risposte</div>
+                </div>
+            </div>
+
+            <div class="centro-contenuti">
+                <div class="visualizzatore-domanda" id="question-box">In attesa dello Zar...</div>
+                <div class="banco-risposte-tavolo" id="banco-carte"></div>
+                <div id="showroom-trigger-box" style="width:100%; height:38px;"></div>
+            </div>
+            <div id="posti-anello" style="position:absolute; width:100%; height:100%; top:0; left:0; pointer-events:none;"></div>
+        </div>
+        <div class="area-mano-privata">
+            <p id="istruzioni-turno" style="font-size:0.75rem; color:#ffd700; font-weight:800; text-transform:uppercase; margin-bottom:8px;"></p>
+            <div class="scroll-mano" id="my-hand"></div>
+        </div>
+    </div>
+
+    <div id="showroom-layer">
+        <div class="showroom-domanda" id="show-domanda-testo">DOMANDA CORRENTE?</div>
+        <div class="showroom-area-centrale" id="show-contenitore-dinamico"></div>
+        <div style="width:100%; text-align:center;" id="show-container-voto-definitivo"></div>
+        <div class="showroom-timeline-miniature" id="show-miniature-list"></div>
+    </div>
+
+    <div id="victory-screen">
+        <h2 style="color:#ffd700; font-size:2.5rem; text-transform:uppercase; margin-bottom:20px; text-shadow:0 0 15px #ffd700;">Vincitore Round! 🏆</h2>
+        <div id="vincitore-nome-banner" style="font-size:1.8rem; font-weight:900; color:#00ccff; margin-bottom:30px; text-transform:uppercase;">NOME GIOCATORE</div>
+        <div id="vincitore-carta-box" style="background:white; color:black; width:240px; height:320px; border-radius:18px; padding:25px; text-align:left; font-size:1.4rem; font-weight:800; display:flex; flex-direction:column; justify-content:between; box-shadow:0 0 40px rgba(255,255,255,0.4);">
+            <span id="vincitore-testo-carta">Testo della risposta vincente...</span>
+            <span style="font-size:0.7rem; color:#ff2a5f; font-weight:900; text-align:right;">BLUNT GAME</span>
+        </div>
+    </div>
+
+    <script>
+        // MAZZI INTEGRATI DIRETTAMENTE IN MODO PULITO
+        const mazzoLocale = {
+            domande: [
+                "Cosa nasconde il prof in fondo al cassetto della cattedra?",
+                "La mia ultima relazione è finita a causa di ______.",
+                "Cosa usano i veri maschi alfa per profumarsi le ascelle?",
+                "Nel prossimo aggiornamento di Minecraft aggiungeranno ______.",
+                "La prima cosa che compro se vinco al Superenalotto.",
+                "Cosa succede alle riunioni segrete del consiglio scolastico?",
+                "L'ingrediente segreto della pizza della mensa.",
+                "______: una scelta di vita discutibile ma fottutamente divertente.",
+                "Cosa mi fa addormentare istantaneamente durante la lezione di storia?",
+                "La cosa peggiore da dire durante un colloquio di lavoro."
+            ],
+            risposte: [
+                "Un insulto urlato in faccia a un bambino.",
+                "Tre ore di fila bloccato su TikTok.",
+                "La felpa oversize sporca di kebab.",
+                "Discutere di calcio sul gruppo di classe.",
+                "Un pugno d'acciaio avvolto nel velluto.",
+                "Fare finta di avere il B2 di inglese.",
+                "Quell'amico che si presenta sempre senza pagare.",
+                "Il fantacalcio fatto alle tre di notte.",
+                "Un pianto liberatorio in bagno prima della verifica.",
+                "Le scarpe nuove da streetwear infangate alla prima uscita.",
+                "Andare a scuola in pigiama per fare un flex al contrario.",
+                "Un pacchetto di patatine scaduto nel 2022.",
+                "Guardare i meme sui prof invece di prendere appunti.",
+                "Il cringe supremo.",
+                "Un follow tattico su Instagram finito malissimo."
+            ]
+        };
+
+        const firebaseConfig = { databaseURL: "https://bluntgame-3b6bb-default-rtdb.europe-west1.firebasedatabase.app/" };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        let mioNome = ""; let codiceStanzaCorrente = ""; let mieCarteBianche = []; let idCartaSelezionataMano = null;
+        const iconeDisegni = ["🤡", "🥷", "🧙", "🧛", "🧟", "🤖", "👽", "🤠", "👮", "🧑‍🚀"];
+
+        function mostraSchermata(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function creaStanza() {
+            const inputNome = document.getElementById("username").value.trim();
+            if (!inputNome || inputNome.length > 8) return alert("Nickname non valido!");
+            mioNome = inputNome;
+            codiceStanzaCorrente = Math.random().toString(36).substring(2, 6).toUpperCase();
+
+            database.ref("stanze/" + codiceStanzaCorrente).set({
+                stato: "attesa", creatore: mioNome, zar: mioNome, domandaCorrente: "", carteGiocate: "", showroomAperto: false, vincitoreFaseFinale: ""
+            }).then(() => {
+                return database.ref("stanze/" + codiceStanzaCorrente + "/giocatori/" + mioNome).set({ punti: 0, sedia: 0 });
+            }).then(() => {
+                document.getElementById("lobby-title").innerText = "Tavolo: " + codiceStanzaCorrente;
+                document.getElementById("start-game-btn").style.display = "block";
+                mostraSchermata("screen-lobby"); ascoltaTavolo();
+            });
+        }
+
+        function entraInStanza() {
+            const inputNome = document.getElementById("username").value.trim();
+            const inputCodice = document.getElementById("room-code").value.trim().toUpperCase();
+            if (!inputNome || !inputCodice) return alert("Dati mancanti!");
+            mioNome = inputNome; codiceStanzaCorrente = inputCodice;
+
+            database.ref("stanze/" + codiceStanzaCorrente).once("value", (snapshot) => {
+                if (!snapshot.exists()) return alert("Tavolo non trovato.");
+                const occupati = snapshot.child("giocatori").numChildren();
+                if (occupati >= 10) return alert("Tavolo pieno!");
+
+                database.ref("stanze/" + codiceStanzaCorrente + "/giocatori/" + mioNome).set({ punti: 0, sedia: occupati })
+                .then(() => {
+                    document.getElementById("lobby-title").innerText = "Tavolo: " + codiceStanzaCorrente;
+                    mostraSchermata("screen-lobby"); ascoltaTavolo();
+                });
+            });
+        }
+
+        function ascoltaTavolo() {
+            database.ref("stanze/" + codiceStanzaCorrente + "/giocatori").on("value", (snapshot) => {
+                const lobbyList = document.getElementById("players-list-lobby");
+                if (lobbyList) {
+                    lobbyList.innerHTML = "";
+                    snapshot.forEach((p) => { lobbyList.innerHTML += `<div style="padding:6px; font-weight:600;">🪑 ${p.key} è al tavolo</div>`; });
+                }
+            });
+
+            database.ref("stanze/" + codiceStanzaCorrente).on("value", (snapshot) => {
+                if (!snapshot.exists()) return;
+                const stanza = snapshot.val();
+                if (stanza.stato === "gioco") {
+                    document.getElementById("screen-lobby").classList.remove("active");
+                    document.getElementById("screen-auth").classList.remove("active");
+                    document.getElementById("screen-game").classList.add("active");
+                    
+                    if (mieCarteBianche.length < 10) riempiEAnimaNuoveCarteLocale(0);
+                    
+                    if (stanza.showroomAperto) {
+                        costruisciShowroomEsecuzione(stanza);
+                    } else {
+                        document.getElementById("showroom-layer").classList.remove("active");
+                    }
+
+                    if (stanza.vincitoreFaseFinale) {
+                        eseguiScenografiaVittoriaInterattiva(stanza);
+                    } else {
+                        document.getElementById("victory-screen").classList.remove("active");
+                    }
+                    
+                    costruisciTavoloGeometrico(stanza);
+                }
+            });
+        }
+
+        function avviaPartita() {
+            database.ref("stanze/" + codiceStanzaCorrente).update({ stato: "gioco" });
+        }
+
+        function riempiEAnimaNuoveCarteLocale(numeroDaPescare) {
+            let quanteGenerate = 0;
+            while(mieCarteBianche.length < 10) {
+                const rIdx = Math.floor(Math.random() * mazzoLocale.risposte.length);
+                const carta = mazzoLocale.risposte[rIdx];
+                if(!mieCarteBianche.includes(carta)) {
+                    mieCarteBianche.push(carta);
+                    quanteGenerate++;
+                }
+            }
+
+            if (numeroDaPescare > 0 || quanteGenerate > 0) {
+                const cicliAnimazione = numeroDaPescare > 0 ? numeroDaPescare : quanteGenerate;
+                const mazzoElement = document.getElementById("slot-risposte-target");
+                const manoElement = document.getElementById("my-hand");
+                if (!mazzoElement || !manoElement) return;
+
+                const mazzoRect = mazzoElement.getBoundingClientRect();
+                const manoRect = manoElement.getBoundingClientRect();
+
+                for(let i = 0; i < cicliAnimazione; i++) {
+                    setTimeout(() => {
+                        const divAnimato = document.createElement("div");
+                        divAnimato.className = "carta-in-pesca-animata";
+                        divAnimato.style.setProperty('--startX', `${mazzoRect.left}px`);
+                        divAnimato.style.setProperty('--startY', `${mazzoRect.top}px`);
+                        divAnimato.style.setProperty('--endX', `${manoRect.left + (manoRect.width/2)}px`);
+                        divAnimato.style.setProperty('--endY', `${manoRect.top}px`);
+                        document.body.appendChild(divAnimato);
+                        
+                        setTimeout(() => { divAnimato.remove(); }, 800);
+                    }, i * 150);
+                }
+            }
+        }
+
+        function costruisciTavoloGeometrico(stanza) {
+            const anello = document.getElementById("posti-anello");
+            anello.innerHTML = "";
+            const giocatori = stanza.giocatori; const elencoNomi = Object.keys(giocatori);
+            const amI_Zar = (stanza.zar === mioNome);
+
+            for (let i = 0; i < 10; i++) {
+                const angolo = (i * 36) * (Math.PI / 180); const raggio = 44;
+                const x = 50 + raggio * Math.cos(angolo); const y = 50 + raggio * Math.sin(angolo);
+                const divPosto = document.createElement("div");
+                divPosto.className = "posto-giocatore";
+                divPosto.style.left = `${x}%`; divPosto.style.top = `${y}%`; divPosto.style.transform = `translate(-50%, -50%)`;
+
+                if (i < elencoNomi.length) {
+                    const nomeG = elencoNomi[i]; const datiG = giocatori[nomeG];
+                    if (stanza.zar === nomeG) divPosto.classList.add("is-zar");
+                    if (nomeG === mioNome) divPosto.classList.add("is-me");
+                    divPosto.innerHTML = `
+                        <div class="player-name-tag">${nomeG}</div>
+                        <div class="player-disegno">${iconeDisegni[i]}</div>
+                        <div class="slot-punti-giocatore">${datiG.punti}</div>
+                    `;
+                } else {
+                    divPosto.innerHTML = `<div class="player-name-tag" style="opacity:0.1;">Vuoto</div><div class="player-disegno" style="opacity:0.05;"></div>`;
+                }
+                anello.appendChild(divPosto);
+            }
+
+            document.getElementById("question-box").innerText = stanza.domandaCorrente || "Zar, tocca 'Mazzo Domande' per estrarre una frase.";
+            document.getElementById("istruzioni-turno").innerText = amI_Zar ? "👑 Sei lo ZAR. Attendi le mosse degli altri." : "🃏 Seleziona una risposta e premi il badge per confermare:";
+            
+            disegnaManoBassa(stanza, amI_Zar);
+            disegnaBancoCentrale(stanza, amI_Zar);
+        }
+
+        function azioneMazzoNero() {
+            database.ref("stanze/" + codiceStanzaCorrente).once("value", (snap) => {
+                const stanza = snap.val();
+                if (stanza.zar !== mioNome || stanza.domandaCorrente) return;
+                const qIdx = Math.floor(Math.random() * mazzoLocale.domande.length);
+                database.ref("stanze/" + codiceStanzaCorrente).update({ 
+                    domandaCorrente: mazzoLocale.domande[qIdx], 
+                    showroomAperto: false,
+                    vincitoreFaseFinale: ""
+                });
+            });
+        }
+
+        function disegnaManoBassa(stanza, amI_Zar) {
+            const handDiv = document.getElementById("my-hand");
+            handDiv.innerHTML = "";
+            const giaGiocato = stanza.carteGiocate && stanza.carteGiocate[mioNome];
+
+            mieCarteBianche.forEach((testo, idx) => {
+                const card = document.createElement("button");
+                card.className = "carta-mano-reale";
+                if(idCartaSelezionataMano === idx) card.classList.add("selezionata");
+                
+                card.innerHTML = `
+                    <div class="badge-conferma">CONFERMA MOSSA 🎯</div>
+                    <span>${testo}</span>
+                    <span style="font-size:0.5rem; text-align:right; font-weight:900; color:#aaa;">BLUNT</span>
+                `;
+                
+                if (amI_Zar || giaGiocato || !stanza.domandaCorrente || stanza.vincitoreFaseFinale) card.disabled = true;
+
+                card.onclick = function(e) {
+                    e.stopPropagation();
+                    if (idCartaSelezionataMano === idx) {
+                        database.ref("stanze/" + codiceStanzaCorrente + "/carteGiocate/" + mioNome).set(testo)
+                        .then(() => {
+                            mieCarteBianche.splice(idx, 1);
+                            idCartaSelezionataMano = null;
+                            costruisciTavoloGeometrico(stanza);
+                        });
+                    } else {
+                        idCartaSelezionataMano = idx;
+                        disegnaManoBassa(stanza, amI_Zar);
+                    }
+                };
+                handDiv.appendChild(card);
+            });
+        }
+
+        function disegnaBancoCentrale(stanza, amI_Zar) {
+            const banco = document.getElementById("banco-carte");
+            const triggerBox = document.getElementById("showroom-trigger-box");
+            banco.innerHTML = "";
+            triggerBox.innerHTML = "";
+
+            const giocate = stanza.carteGiocate ? Object.keys(stanza.carteGiocate) : [];
+            const totaleGiocatori = Object.keys(stanza.giocatori).length;
+            const risposteAttese = totaleGiocatori - 1;
+
+            if (stanza.vincitoreFaseFinale) {
+                giocate.forEach((pKey) => {
+                    const c = document.createElement("div");
+                    c.className = "mini-carta-banco scoperta";
+                    c.innerText = stanza.carteGiocate[pKey];
+                    c.innerHTML += `<div class="nome-proprietario-tag">${pKey}</div>`;
+                    banco.appendChild(c);
+                });
+                return;
+            }
+
+            giocate.forEach(() => {
+                const c = document.createElement("div");
+                c.className = "mini-carta-banco";
+                banco.appendChild(c);
+            });
+
+            if (giocate.length >= risposteAttese && risposteAttese > 0) {
+                const btnShowroom = document.createElement("button");
+                btnShowroom.style.width = "100%"; btnShowroom.style.height = "100%";
+                btnShowroom.style.borderRadius = "8px"; btnShowroom.style.fontSize = "0.7rem";
+                
+                if (amI_Zar) {
+                    btnShowroom.className = "btn-main";
+                    btnShowroom.innerText = "VOTA: APRI SHOWROOM 🎴";
+                    btnShowroom.onclick = function() {
+                        let pacchettoCoperto = [];
+                        giocate.forEach(pKey => pacchettoCoperto.push({ player: pKey, text: stanza.carteGiocate[pKey], visibile: false }));
+                        for (let i = pacchettoCoperto.length - 1; i > 0; i--) {
+                            const j = Math.floor(Math.random() * (i + 1));
+                            [pacchettoCoperto[i], pacchettoCoperto[j]] = [pacchettoCoperto[j], pacchettoCoperto[i]];
+                        }
+                        database.ref("stanze/" + codiceStanzaCorrente).update({
+                            showroomAperto: true, showroomMazzo: pacchettoCoperto, showroomIndexFocus: -1
+                        });
+                    };
+                } else {
+                    btnShowroom.className = "btn-secondary";
+                    btnShowroom.style.borderColor = "#44352f"; btnShowroom.style.color = "#8a6d5c";
+                    btnShowroom.innerText = "LO ZAR STA APRENDO I VOTI...";
+                    btnShowroom.disabled = true;
+                }
+                triggerBox.appendChild(btnShowroom);
+            }
+        }
+
+        function costruisciShowroomEsecuzione(stanza) {
+            const layer = document.getElementById("showroom-layer");
+            layer.classList.add("active");
+            
+            document.getElementById("show-domanda-testo").innerText = stanza.domandaCorrente;
+            const contenitoreCentrale = document.getElementById("show-contenitore-dinamico");
+            const areaVoto = document.getElementById("show-container-voto-definitivo");
+            const timelineMiniature = document.getElementById("show-miniature-list");
+            
+            contenitoreCentrale.innerHTML = ""; areaVoto.innerHTML = ""; timelineMiniature.innerHTML = "";
+
+            const mazzoVoto = stanza.showroomMazzo || [];
+            const idxFocus = stanza.showroomIndexFocus !== undefined ? stanza.showroomIndexFocus : -1;
+            const amI_Zar = (stanza.zar === mioNome);
+
+            if (idxFocus === -1) {
+                const mazzoChiuso = document.createElement("div");
+                mazzoChiuso.className = "showroom-mazzo-coperto";
+                mazzoChiuso.innerHTML = `<span style="font-size:2rem;">🃏</span><span style="font-size:0.65rem; font-weight:bold; margin-top:5px;">${mazzoVoto.length} RISPOSTE</span>`;
+                if (amI_Zar) {
+                    mazzoChiuso.onclick = function() {
+                        database.ref("stanze/" + codiceStanzaCorrente).update({ showroomIndexFocus: 0, [`showroomMazzo/0/visibile`]: true });
+                    };
+                }
+                contenitoreCentrale.appendChild(mazzoChiuso);
+            } else {
+                const cartaDati = mazzoVoto[idxFocus];
+                const cartaGrande = document.createElement("div");
+                cartaGrande.className = "showroom-carta-corrente-focus";
+                cartaGrande.innerHTML = `<span>${cartaDati.text}</span><span style="font-size:0.55rem; color:#ff2a5f; font-weight:900; text-align:right;">BLUNT</span>`;
+                contenitoreCentrale.appendChild(cartaGrande);
+
+                if (amI_Zar) {
+                    const btnAssegna = document.createElement("button");
+                    btnAssegna.className = "btn-main";
+                    btnAssegna.style.background = "linear-gradient(135deg, #ffd700 0%, #ffa500 100%)"; btnAssegna.style.color = "#000";
+                    btnAssegna.innerText = `Assegna Punto 🏆`;
+                    btnAssegna.onclick = function() {
+                        decretazioneInizioFaseFinale(cartaDati.player, cartaDati.text);
+                    };
+                    areaVoto.appendChild(btnAssegna);
+                }
+            }
+
+            mazzoVoto.forEach((item, sIdx) => {
+                const mini = document.createElement("div");
+                mini.className = "mini-scheda-letta";
+                if(sIdx === idxFocus) mini.classList.add("attiva");
+
+                if (item.visibile) {
+                    mini.innerText = item.text;
+                    mini.style.cursor = "pointer";
+                    mini.onclick = function() { database.ref("stanze/" + codiceStanzaCorrente).update({ showroomIndexFocus: sIdx }); };
+                } else {
+                    mini.style.background = "linear-gradient(135deg, #40101c 0%, #20050b 100%)"; mini.innerText = "🔒";
+                    mini.style.display = "flex"; mini.style.alignItems = "center"; mini.style.justifyContent = "center";
+                    if (amI_Zar && sIdx === idxFocus + 1) {
+                        mini.style.cursor = "pointer";
+                        mini.onclick = function() { database.ref("stanze/" + codiceStanzaCorrente).update({ showroomIndexFocus: sIdx, [`showroomMazzo/${sIdx}/visibile`]: true }); };
+                    }
+                }
+                timelineMiniature.appendChild(mini);
+            });
+        }
+
+        function decretazioneInizioFaseFinale(vincitoreNome, testoCarta) {
+            database.ref("stanze/" + codiceStanzaCorrente).update({
+                showroomAperto: false,
+                showroomMazzo: null,
+                showroomIndexFocus: -1,
+                vincitoreFaseFinale: vincitoreNome + "|||" + testoCarta
+            });
+        }
+
+        function eseguiScenografiaVittoriaInterattiva(stanza) {
+            const parti = stanza.vincitoreFaseFinale.split("|||");
+            const vincitoreNome = parti[0];
+            const testoCarta = parti[1];
+
+            if (!window.timerVittoriaAttivo) {
+                window.timerVittoriaAttivo = true;
+                
+                setTimeout(() => {
+                    const layerVittoria = document.getElementById("victory-screen");
+                    document.getElementById("vincitore-nome-banner").innerText = vincitoreNome;
+                    document.getElementById("vincitore-testo-carta").innerText = testoCarta;
+                    layerVittoria.classList.add("active");
+
+                    if (stanza.zar === mioNome) {
+                        setTimeout(() => {
+                            const elencoG = Object.keys(stanza.giocatori);
+                            const puntiNuovi = (stanza.giocatori[vincitoreNome].punti || 0) + 1;
+                            const prossimoZarIdx = (elencoG.indexOf(stanza.zar) + 1) % elencoG.length;
+
+                            database.ref("stanze/" + codiceStanzaCorrente).update({
+                                zar: elencoG[prossimoZarIdx],
+                                domandaCorrente: "",
+                                carteGiocate: "",
+                                vincitoreFaseFinale: ""
+                            }).then(() => {
+                                return database.ref("stanze/" + codiceStanzaCorrente + "/giocatori/" + vincitoreNome + "/punti").set(puntiNuovi);
+                            }).then(() => {
+                                window.timerVittoriaAttivo = false;
+                                if(stanza.zar !== mioNome) {
+                                    riempiEAnimaNuoveCarteLocale(1);
+                                } else {
+                                    riempiEAnimaNuoveCarteLocale(0);
+                                }
+                            });
+                        }, 4500);
+                    } else {
+                        setTimeout(() => { 
+                            window.timerVittoriaAttivo = false;
+                            if(stanza.zar !== mioNome) {
+                                riempiEAnimaNuoveCarteLocale(1);
+                            }
+                        }, 4500);
+                    }
+                }, 4000);
+            }
+        }
+
+        document.addEventListener("click", () => { idCartaSelezionataMano = null; });
+    </script>
+</body>
+</html>
